@@ -1,0 +1,25 @@
+# PHASE 6 - STEP 1: Add this import near the other service imports in app.py:
+from services.weather_alert_service import generate_weather_alerts
+
+# Add this route after the existing /api/weather route (or near other API routes):
+@app.get("/api/alerts")
+def weather_alerts():
+    """Generate informational alerts for a city or selected map coordinates."""
+    city = (request.args.get("city") or "").strip()
+    lat = request.args.get("lat")
+    lon = request.args.get("lon")
+    try:
+        if lat is not None and lon is not None:
+            weather_data = weather_service.by_coordinates(float(lat), float(lon))
+        elif city:
+            weather_data = weather_service.by_city(city)
+        else:
+            return jsonify({"error": "Provide a city or both latitude and longitude."}), 400
+        return jsonify(generate_weather_alerts(weather_data))
+    except ValueError:
+        return jsonify({"error": "Coordinates must be valid numbers."}), 400
+    except WeatherServiceError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+
+# IMPORTANT:
+# Do not remove or replace your existing app.py. Add only the import and route above.
