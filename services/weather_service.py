@@ -1,5 +1,6 @@
 import requests
 import time
+import logging
 from threading import Lock
 from copy import deepcopy
 from config import REQUEST_TIMEOUT
@@ -7,6 +8,8 @@ from config import REQUEST_TIMEOUT
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+
+logger = logging.getLogger(__name__)
 
 class WeatherServiceError(Exception):
     def __init__(self, message, status_code=502):
@@ -62,11 +65,25 @@ class WeatherService:
                         self._response_cache.pop(oldest_key, None)
                     self._response_cache[cache_key] = (time.monotonic(), deepcopy(payload))
             return payload
-        except requests.Timeout:
+        except requests.Timeout as exc:
+            logger.warning(
+                "Weather provider timeout: endpoint=%s error_type=%s detail=%s",
+                url, type(exc).__name__, str(exc)[:500]
+            )
             raise WeatherServiceError("The weather service took too long to respond. Please try again.")
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            response = getattr(exc, "response", None)
+            provider_status = getattr(response, "status_code", None)
+            logger.error(
+                "Weather provider request failed: endpoint=%s provider_status=%s error_type=%s detail=%s",
+                url, provider_status, type(exc).__name__, str(exc)[:500]
+            )
             raise WeatherServiceError("Weather data is temporarily unavailable. Please try again later.")
-        except ValueError:
+        except ValueError as exc:
+            logger.error(
+                "Weather provider returned invalid JSON: endpoint=%s error_type=%s detail=%s",
+                url, type(exc).__name__, str(exc)[:500]
+            )
             raise WeatherServiceError("The weather provider returned an unreadable response.")
 
     def by_city(self, city):
