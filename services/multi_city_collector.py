@@ -46,21 +46,29 @@ class MultiCityWeatherCollector:
         successes, saved, duplicates, failures, errors = 0, 0, 0, 0, []
         with self._lock:
             self._status["last_started_at"] = started
-        for city in SUPPORTED_CITIES:
-            try:
-                weather = self.weather_service.by_coordinates(
-                    city["latitude"], city["longitude"], location_name=city["name"],
-                    country="India"
-                )
+        # A single multi-location request replaces ten separate forecast calls.
+        # This substantially reduces pressure on the free Open-Meteo endpoint.
+        try:
+            forecasts = self.weather_service.by_coordinates_batch([
+                {**city, "country": "India"} for city in SUPPORTED_CITIES
+            ])
+            by_name = {item.get("location", {}).get("name"): item for item in forecasts}
+            for city in SUPPORTED_CITIES:
+                weather = by_name.get(city["name"])
+                if not weather:
+                    failures += 1
+                    errors.append({"city": city["name"], "error": "No forecast returned for this city."})
+                    continue
                 saved_result = self.save_snapshot(weather)
                 successes += 1
                 if saved_result is True:
                     saved += 1
                 elif saved_result is False:
                     duplicates += 1
-            except Exception as exc:  # One city's outage must not stop the other cities.
-                failures += 1
-                errors.append({"city": city["name"], "error": str(exc)[:240]})
+        except Exception as exc:
+            # Keep the collector alive; the next scheduled run can recover.
+            failures = len(SUPPORTED_CITIES)
+            errors = [{"city": "All cities", "error": str(exc)[:240]}]
         with self._lock:
             self._status.update({
                 "last_completed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
