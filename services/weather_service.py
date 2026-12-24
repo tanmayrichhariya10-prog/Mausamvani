@@ -1,6 +1,6 @@
+import logging
 import requests
 import time
-import logging
 from threading import Lock
 from copy import deepcopy
 from config import REQUEST_TIMEOUT
@@ -8,7 +8,6 @@ from config import REQUEST_TIMEOUT
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
-
 logger = logging.getLogger(__name__)
 
 class WeatherServiceError(Exception):
@@ -31,23 +30,31 @@ class WeatherService:
         self._response_cache_lock = Lock()
         self._response_cache_ttls = {
             GEOCODING_URL: 3600,   # City coordinates change infrequently.
-            FORECAST_URL: 60,      # Current conditions and forecasts refresh often.
+            FORECAST_URL: 300,     # Five-minute reuse reduces provider calls during dashboard use.
             AIR_QUALITY_URL: 300,  # Modelled air quality updates less frequently.
         }
+        # Keep expired forecast data briefly so a provider rate-limit response
+        # does not make the dashboard completely unavailable.
+        self._stale_cache_ttl = 1800
         self._response_cache_max_entries = 256
 
     def _get(self, url, params):
         cache_key = (url, tuple(sorted((str(key), str(value)) for key, value in (params or {}).items())))
         ttl = self._response_cache_ttls.get(url, 0)
         now = time.monotonic()
+        stale_payload = None
 
         if ttl > 0:
             with self._response_cache_lock:
                 cached = self._response_cache.get(cache_key)
-                if cached and now - cached[0] < ttl:
-                    return deepcopy(cached[1])
                 if cached:
-                    self._response_cache.pop(cache_key, None)
+                    age = now - cached[0]
+                    if age < ttl:
+                        return deepcopy(cached[1])
+                    if url == FORECAST_URL and age <= self._stale_cache_ttl:
+                        stale_payload = deepcopy(cached[1])
+                    else:
+                        self._response_cache.pop(cache_key, None)
 
         try:
             response = self.session.get(url, params=params, timeout=REQUEST_TIMEOUT)
@@ -55,9 +62,8 @@ class WeatherService:
             payload = response.json()
             if ttl > 0:
                 with self._response_cache_lock:
-                    # Remove expired entries and keep memory use bounded.
                     expired = [key for key, (created, _) in self._response_cache.items()
-                               if now - created >= self._response_cache_ttls.get(key[0], ttl)]
+                               if now - created >= max(self._response_cache_ttls.get(key[0], ttl), self._stale_cache_ttl if key[0] == FORECAST_URL else ttl)]
                     for key in expired:
                         self._response_cache.pop(key, None)
                     if len(self._response_cache) >= self._response_cache_max_entries:
@@ -66,25 +72,70 @@ class WeatherService:
                     self._response_cache[cache_key] = (time.monotonic(), deepcopy(payload))
             return payload
         except requests.Timeout as exc:
-            logger.warning(
-                "Weather provider timeout: endpoint=%s error_type=%s detail=%s",
-                url, type(exc).__name__, str(exc)[:500]
-            )
+            logger.warning("Weather provider timeout: endpoint=%s error_type=%s detail=%s", url, type(exc).__name__, exc)
+            if stale_payload is not None:
+                logger.warning("Serving stale weather response after provider timeout: endpoint=%s", url)
+                return stale_payload
             raise WeatherServiceError("The weather service took too long to respond. Please try again.")
         except requests.RequestException as exc:
-            response = getattr(exc, "response", None)
-            provider_status = getattr(response, "status_code", None)
-            logger.error(
-                "Weather provider request failed: endpoint=%s provider_status=%s error_type=%s detail=%s",
-                url, provider_status, type(exc).__name__, str(exc)[:500]
-            )
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            logger.warning("Weather provider request failed: endpoint=%s provider_status=%s error_type=%s detail=%s", url, status, type(exc).__name__, exc)
+            if stale_payload is not None:
+                logger.warning("Serving stale weather response after provider request failure: endpoint=%s", url)
+                return stale_payload
             raise WeatherServiceError("Weather data is temporarily unavailable. Please try again later.")
         except ValueError as exc:
-            logger.error(
-                "Weather provider returned invalid JSON: endpoint=%s error_type=%s detail=%s",
-                url, type(exc).__name__, str(exc)[:500]
-            )
+            logger.warning("Weather provider returned invalid JSON: endpoint=%s error_type=%s detail=%s", url, type(exc).__name__, exc)
+            if stale_payload is not None:
+                logger.warning("Serving stale weather response after invalid JSON: endpoint=%s", url)
+                return stale_payload
             raise WeatherServiceError("The weather provider returned an unreadable response.")
+
+    def by_coordinates_batch(self, locations):
+        """Fetch full forecasts for multiple named locations in one provider request."""
+        if not locations:
+            return []
+        latitudes = [float(item["latitude"]) for item in locations]
+        longitudes = [float(item["longitude"]) for item in locations]
+        if any(not (-90 <= lat <= 90) for lat in latitudes) or any(not (-180 <= lon <= 180) for lon in longitudes):
+            raise WeatherServiceError("The selected map coordinates are outside the valid range.", 400)
+        data = self._get(FORECAST_URL, {
+            "latitude": ",".join(str(value) for value in latitudes),
+            "longitude": ",".join(str(value) for value in longitudes),
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m",
+            "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
+            "timezone": "auto",
+            "forecast_days": 7
+        })
+        items = data if isinstance(data, list) else [data]
+        results = []
+        for location, item in zip(locations, items):
+            current = (item or {}).get("current") or {}
+            if not current:
+                continue
+            latitude, longitude = float(location["latitude"]), float(location["longitude"])
+            results.append({
+                "location": {
+                    "name": location.get("name") or f"{latitude:.2f}, {longitude:.2f}",
+                    "country": location.get("country", ""),
+                    "region": location.get("admin1", ""),
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "timezone": item.get("timezone", "Local time")
+                },
+                "current": current,
+                "hourly": item.get("hourly") or {},
+                "daily": item.get("daily") or {},
+                "units": {
+                    "temperature": item.get("current_units", {}).get("temperature_2m", "°C"),
+                    "wind_speed": item.get("current_units", {}).get("wind_speed_10m", "km/h"),
+                    "precipitation": item.get("current_units", {}).get("precipitation", "mm")
+                },
+                "source": "Open-Meteo",
+                "updated_at": current.get("time")
+            })
+        return results
 
     def by_city(self, city):
         data = self._get(GEOCODING_URL, {
