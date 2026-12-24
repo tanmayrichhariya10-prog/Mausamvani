@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101c35">
+  <title>Mausamvani — Your Intelligent Weather Companion</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="Mausamvani home">
+      <span class="brand-mark">☼</span>
+      <span>mausamvani<small>WEATHER INTELLIGENCE</small></span>
+    </a>
+    <div class="side-label">WORKSPACE</div>
+    <a class="nav-item active" href="#overview"><span class="nav-icon">⌂</span><span>Overview</span></a>
+    <a class="nav-item" href="#forecast"><span class="nav-icon">◷</span><span>Forecast</span></a>
+<a class="nav-item" href="#analytics"><span class="nav-icon">▥</span><span>Analytics</span></a>
+    <a class="nav-item" href="#map-section"><span class="nav-icon">⌖</span><span>Weather map</span></a>
+    <a class="nav-item" href="#assistant"><span class="nav-icon">✧</span><span>Assistant</span></a>
+    <div class="sidebar-card">
+      <div class="sidebar-card-icon">☁</div>
+      <b>Weather, made clearer.</b>
+      <p>Explore current conditions and plan the days ahead.</p>
+    </div>
+    <div class="sidebar-bottom"><span class="status-dot"></span><span>Weather data service</span><b>Connected*</b><small>*Live availability depends on provider</small></div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">YOUR WEATHER, UNDERSTOOD</div>
+        <h1 id="greeting">Good day.</h1>
+        <p class="top-subtitle" id="today-date">A clearer view of the day ahead.</p>
+      </div>
+      <div class="top-actions">
+        <button class="unit-toggle" id="unit-toggle" type="button" aria-label="Toggle temperature unit">°C <span>/ °F</span></button>
+        <label class="sr-only" for="language-select">Assistant language</label>
+        <select id="language-select" aria-label="Assistant language"><option value="en">English</option><option value="hi">हिन्दी</option></select>
+        <div class="avatar" aria-hidden="true">M</div>
+      </div>
+    </header>
+
+    <section class="search-row" aria-label="Find a location">
+      <form class="search-box" id="search-form">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="city-input" value="Bhopal" placeholder="Search city or location..." aria-label="Search city or location" autocomplete="off">
+        <button id="search-btn" type="submit">Search <span>→</span></button>
+      </form>
+      <button class="location-btn" id="locate-btn" type="button"><span>◎</span> Use my location</button>
+    </section>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+    <section id="overview" class="hero-grid">
+      <article class="weather-hero panel">
+        <div class="hero-orb orb-one"></div><div class="hero-orb orb-two"></div>
+        <div class="hero-top">
+          <div><div class="eyebrow light">CURRENT CONDITIONS</div><h2 id="location-name">Bhopal</h2><p id="location-meta">Madhya Pradesh · India</p></div>
+          <div class="sun-icon" id="weather-icon" aria-label="Weather icon">☀</div>
+        </div>
+        <div class="temperature-line"><span id="temperature">--</span><sup id="temperature-unit">°C</sup></div>
+        <div class="condition" id="condition">Loading weather...</div>
+        <div class="feels" id="feels">Feels like --°</div>
+        <div class="hero-stats">
+          <div><span>HUMIDITY</span><b id="humidity">--%</b></div>
+          <div><span>WIND</span><b id="wind">-- km/h</b></div>
+          <div><span>PRECIPITATION</span><b id="precipitation">-- mm</b></div>
+        </div>
+        <div class="hero-foot"><span id="updated">Waiting for weather data</span><span>Powered by Open-Meteo</span></div>
+      </article>
+
+      <article class="panel insight-panel">
+        <div class="panel-heading"><div><div class="eyebrow">AT A GLANCE</div><h3>Today's outlook</h3></div><span class="sparkle">✦</span></div>
+        <div class="insight-main">
+          <div class="insight-symbol" id="outlook-icon">◒</div>
+          <div><b id="outlook-title">Your local forecast</b><p id="outlook-text">Search for a city to see today's conditions and forecast.</p></div>
+        </div>
+        <div class="mini-metrics">
+          <div><span>HIGH</span><b id="today-high">--°</b></div>
+          <div><span>LOW</span><b id="today-low">--°</b></div>
+          <div><span>RAIN CHANCE</span><b id="rain-chance">--%</b></div>
+        </div>
+        <div class="insight-foot"><span class="tiny-dot"></span> Forecast based on the selected location</div>
+      </article>
+    </section>
+
+    <section class="panel personalized-panel" id="personalized-weather">
+      <div class="section-heading"><div><div class="eyebrow">YOUR WEATHER, YOUR PLAN</div><h3>Personalized weather suggestions</h3></div><span class="muted" id="personalized-location">Based on selected location</span></div>
+      <p class="personalized-intro" id="personalized-summary">Search for a city to get suggestions tailored to its current weather and forecast.</p>
+      <div class="personalized-grid" id="personalized-grid" aria-live="polite">
+        <div class="personalized-card"><span>👕</span><b>Clothing</b><p>Suggestions will appear here.</p></div>
+        <div class="personalized-card"><span>☂️</span><b>Rain protection</b><p>Suggestions will appear here.</p></div>
+        <div class="personalized-card"><span>🌳</span><b>Outdoor plans</b><p>Suggestions will appear here.</p></div>
+        <div class="personalized-card"><span>💧</span><b>Comfort & hydration</b><p>Suggestions will appear here.</p></div>
+      </div>
+      <small class="personalized-note">Suggestions are general guidance based on available forecast data, not medical or safety guarantees.</small>
+    </section>
+
+    <section class="panel hourly-panel" id="hourly-section">
+      <div class="section-heading"><div><div class="eyebrow">NEXT HOURS</div><h3>Hourly conditions</h3></div><span class="muted">Temperature & rain chance</span></div>
+      <div class="hourly-list" id="hourly-list"><div class="loading-line">Loading hourly forecast…</div></div>
+      <div class="timeline-control" id="timeline-control">
+        <div class="timeline-heading"><b>Explore the next 24 hours</b><span id="timeline-hour-label">Select an hour</span></div>
+        <input id="hourly-slider" type="range" min="0" max="23" value="0" step="1" aria-label="Choose an hour in the forecast">
+        <div class="timeline-details" id="timeline-details" aria-live="polite">Hourly forecast details will appear here.</div>
+      </div>
+    </section>
+
+    <section id="weather-notifications" class="panel notifications-panel">
+      <div class="section-heading"><div><div class="eyebrow">STAY PREPARED</div><h3>Weather notifications</h3></div><span class="muted">Optional browser alerts</span></div>
+      <p class="muted">Enable browser notifications to receive an alert when the selected location has a detected weather risk. Permission is requested only after you click the button.</p>
+      <div class="notification-controls"><button id="weather-notification-toggle" class="primary-button" type="button">Enable browser notifications</button><button id="weather-notification-test" class="secondary-button" type="button">Send test notification</button><button id="weather-alert-simulation-test" class="secondary-button" type="button">Simulate weather alert</button><span id="weather-notification-status" role="status" aria-live="polite">Notifications are off. You can still view alerts on this dashboard.</span></div>
+      <div class="selected-alerts-heading"><div><b id="selected-alerts-location">Selected location alerts</b><small id="selected-alerts-meta">Load weather to check this location.</small></div><button id="refresh-selected-alerts" class="secondary-button" type="button" disabled>↻ Refresh</button></div>
+      <div id="selected-location-alerts" class="selected-location-alerts" aria-live="polite"><p class="muted">No location selected yet.</p></div>
+      <p class="alert-disclaimer">These are app-generated screening alerts based on forecast data, not official weather warnings.</p>
+      <div class="alert-history-heading">
+        <div><b>Detected alert history</b><small id="alert-history-meta">Previously detected alerts will appear here.</small></div>
+        <div class="alert-history-actions"><button id="refresh-alert-history" class="secondary-button" type="button">Refresh history</button><button id="clear-alert-history" class="secondary-button" type="button">Clear history</button></div>
+      </div>
+      <div id="alert-history-list" class="alert-history-list" aria-live="polite"><p class="muted">Loading alert history…</p></div>
+    </section>
+
+    <section id="forecast" class="panel forecast-panel">
+      <div class="section-heading"><div><div class="eyebrow">PLAN AHEAD</div><h3>7-day forecast</h3></div><div class="report-actions"><span class="muted">Next 7 days</span><button id="download-weather-report" class="primary-button" type="button">⬇ Download PDF report</button></div></div>
+      <div class="forecast-list" id="forecast-list"><div class="loading-line">Loading forecast…</div></div>
+    </section>
+
+
+    <section id="analytics" class="analytics-section">
+      <div class="section-heading analytics-title">
+        <div><div class="eyebrow">WEATHER INSIGHTS</div><h3>Weather analytics</h3></div>
+        <div class="analytics-controls"><label class="analytics-filter-label" for="analytics-scope-filter">Data source</label><select id="analytics-scope-filter" aria-label="Choose analytics data source"><option value="all">All Locations</option><option value="automatic">Automatic 10 Cities</option></select><span class="analytics-filter-label" id="analytics-city-filter-label">Select cities to compare</span><div id="analytics-city-filter" class="analytics-city-checkboxes" role="group" aria-labelledby="analytics-city-filter-label"><span class="muted">Loading cities…</span></div><small class="analytics-filter-hint">Tick one or more cities to compare within the selected data source. Untick all to show every location in that source.</small><span class="muted" id="analytics-location">All saved cities</span></div>
+      </div>
+      <div class="analytics-note" id="analytics-note">Analytics are calculated from weather snapshots saved when you search for a location. They are not continuous monitoring or official historical climate records.</div>
+      <div class="analytics-stats">
+        <article class="panel analytics-stat"><span>AVERAGE TEMPERATURE</span><b id="analytics-temp-avg">--</b><small id="analytics-temp-range">Min -- · Max --</small></article>
+        <article class="panel analytics-stat"><span>AVERAGE HUMIDITY</span><b id="analytics-humidity">--</b><small>Across saved observations</small></article>
+        <article class="panel analytics-stat"><span>AVERAGE WIND</span><b id="analytics-wind">--</b><small>Across saved observations</small></article>
+        <article class="panel analytics-stat"><span>SAVED OBSERVATIONS</span><b id="analytics-count">0</b><small>For the selected location</small></article>
+      </div>
+      <div class="analytics-grid">
+        <article class="panel chart-panel"><div class="section-heading"><div><div class="eyebrow">TEMPERATURE</div><h3>Saved temperature readings</h3></div></div><div class="chart-wrap"><canvas id="temperature-chart" aria-label="Saved temperature readings chart"></canvas></div></article>
+        <article class="panel chart-panel"><div class="section-heading"><div><div class="eyebrow">PRECIPITATION</div><h3>Saved precipitation readings</h3></div></div><div class="chart-wrap"><canvas id="precipitation-chart" aria-label="Saved precipitation readings chart"></canvas></div><p class="chart-footnote" id="precipitation-note" role="status">Precipitation is shown from saved weather observations.</p></article>
+      </div>
+      <div class="eda-section panel" id="eda-dashboard">
+        <div class="section-heading eda-heading">
+          <div><div class="eyebrow">DATA SCIENCE WORKSPACE</div><h3>Exploratory data analysis</h3></div>
+          <label class="eda-filter-label" for="eda-variable-filter">Analyse variable
+            <select id="eda-variable-filter">
+              <option value="temperature">Temperature</option>
+              <option value="humidity">Humidity</option>
+              <option value="wind_speed">Wind speed</option>
+              <option value="precipitation">Precipitation</option>
+            </select>
+          </label>
+        </div>
+        <p class="eda-caption" id="eda-note">Explores distributions, correlations and city averages from saved weather observations.</p>
+        <div class="eda-grid">
+          <article class="eda-chart-card"><div class="eyebrow">DISTRIBUTION</div><h4 id="eda-distribution-title">Temperature distribution</h4><div class="eda-chart-wrap"><canvas id="eda-distribution-chart" aria-label="Weather variable distribution histogram"></canvas></div></article>
+          <article class="eda-chart-card"><div class="eyebrow">CORRELATION</div><h4 id="eda-correlation-title">Temperature relationships</h4><div class="eda-chart-wrap"><canvas id="eda-correlation-chart" aria-label="Correlation of selected weather variable with other variables"></canvas></div></article>
+          <article class="eda-chart-card eda-city-card"><div class="eyebrow">CITY COMPARISON</div><h4>Average temperature by city</h4><div class="eda-chart-wrap"><canvas id="eda-city-chart" aria-label="Average saved temperature by city"></canvas></div></article>
+        </div>
+        <p class="eda-disclaimer">EDA uses saved snapshots only. Correlation does not prove causation, and results depend on the observations available.</p>
+      </div>
+      <div class="statistics-section panel" id="statistics-dashboard">
+        <div class="section-heading eda-heading">
+          <div><div class="eyebrow">STATISTICAL INSIGHTS</div><h3>Weather statistical analysis</h3></div>
+          <span class="statistics-count" id="statistics-count">Waiting for observations</span>
+        </div>
+        <p class="eda-caption" id="statistics-note">Descriptive statistics and IQR outlier detection from saved weather observations.</p>
+        <div class="statistics-grid" id="statistics-summary">
+          <article class="statistics-card"><span>MEAN</span><b id="stat-mean">--</b></article>
+          <article class="statistics-card"><span>MEDIAN</span><b id="stat-median">--</b></article>
+          <article class="statistics-card"><span>MODE</span><b id="stat-mode">--</b></article>
+          <article class="statistics-card"><span>STANDARD DEVIATION</span><b id="stat-std">--</b></article>
+          <article class="statistics-card"><span>VARIANCE</span><b id="stat-variance">--</b></article>
+          <article class="statistics-card"><span>OUTLIERS</span><b id="stat-outliers">0</b></article>
+        </div>
+        <div class="statistics-detail-grid">
+          <article class="statistics-card statistics-chart-card"><div class="eyebrow">CENTRAL TENDENCY</div><h4 id="statistics-chart-title">Mean vs median</h4><div class="statistics-chart-wrap"><canvas id="statistics-comparison-chart" aria-label="Mean and median comparison"></canvas></div></article>
+          <article class="statistics-card statistics-range-card"><div class="eyebrow">DATA RANGE</div><h4>Distribution boundaries</h4><dl class="statistics-range-list">
+            <div><dt>Minimum</dt><dd id="stat-min">--</dd></div><div><dt>Q1 · 25th percentile</dt><dd id="stat-q1">--</dd></div><div><dt>Q3 · 75th percentile</dt><dd id="stat-q3">--</dd></div><div><dt>90th percentile</dt><dd id="stat-p90">--</dd></div><div><dt>Maximum</dt><dd id="stat-max">--</dd></div><div><dt>IQR</dt><dd id="stat-iqr">--</dd></div>
+          </dl></article>
+        </div>
+        <article class="statistics-card statistics-outlier-panel"><div class="section-heading"><div><div class="eyebrow">UNUSUAL READINGS</div><h4>Detected statistical outliers</h4></div><div class="outlier-heading-actions"><span class="statistics-count" id="statistics-outlier-total">0 detected</span><button class="text-button" id="toggle-statistical-outliers" type="button" aria-expanded="true" aria-controls="statistics-outlier-table-wrap">Hide table</button></div></div>
+          <div class="statistics-table-wrap" id="statistics-outlier-table-wrap"><table class="statistics-table"><thead><tr><th>Variable</th><th>Reading</th><th>Location</th><th>Observed at</th><th>Method</th></tr></thead><tbody id="statistics-outlier-rows"><tr><td colspan="5">No outlier results loaded yet.</td></tr></tbody></table></div>
+        </article>
+        <p class="eda-disclaimer">Statistical outliers are unusual within this saved dataset. They are not automatically weather warnings or errors. Variance uses the population definition (ddof=0).</p>
+      </div>
+      <div class="ml-dashboard panel" id="ml-performance-dashboard">
+        <div class="section-heading eda-heading">
+          <div><div class="eyebrow">PHASE 9 · MACHINE LEARNING</div><h3>ML model performance</h3></div>
+          <div class="forecast-city-control"><label for="forecast-city-select">Forecast city</label><select id="forecast-city-select" aria-label="Select city for machine learning and time-series forecasting"><option value="">Loading cities…</option></select><span class="statistics-count" id="ml-dashboard-city">Waiting for city</span></div>
+        </div>
+        <p class="eda-caption" id="ml-dashboard-note">Comparing experimental models using saved weather observations for the selected city.</p>
+        <div class="ml-metric-grid">
+          <article class="ml-metric-card"><span>SELECTED MODEL</span><b id="ml-best-model">--</b><small>Lowest validation MAE</small></article>
+          <article class="ml-metric-card"><span>MAE</span><b id="ml-mae">--</b><small>Test-set error · °C</small></article>
+          <article class="ml-metric-card"><span>RMSE</span><b id="ml-rmse">--</b><small>Test-set error · °C</small></article>
+          <article class="ml-metric-card"><span>R² SCORE</span><b id="ml-r2">--</b><small>Test-set fit score</small></article>
+        </div>
+        <div class="ml-training-summary" id="ml-training-summary">Training, validation and test counts will appear here.</div>
+        <div class="ml-chart-grid">
+          <article class="ml-chart-card"><div class="eyebrow">MODEL SELECTION</div><h4>Validation MAE comparison</h4><div class="ml-chart-wrap"><canvas id="ml-model-comparison-chart" aria-label="Validation mean absolute error comparison across models"></canvas></div></article>
+          <article class="ml-chart-card"><div class="eyebrow">HOLDOUT EVALUATION</div><h4>Actual vs predicted temperature</h4><div class="ml-chart-wrap"><canvas id="ml-actual-predicted-chart" aria-label="Actual and predicted temperatures on the test set"></canvas></div></article>
+        </div>
+        <p class="ml-disclaimer">This experimental model predicts the next saved-observation step, not a fixed number of hours ahead. Saved readings may be irregular or sparse; small test sets do not establish real-world forecast accuracy. Use an established weather forecast for real decisions.</p>
+      </div>
+      <div class="ml-dashboard panel" id="time-series-accuracy-dashboard">
+        <div class="section-heading eda-heading">
+          <div><div class="eyebrow">PHASE 9 · TIME-SERIES FORECASTING</div><h3>Forecast accuracy comparison</h3></div>
+          <span class="statistics-count" id="ts-accuracy-city">Waiting for city</span>
+        </div>
+        <p class="eda-caption" id="ts-accuracy-note">Comparing one-step-ahead predictions against held-out saved observations.</p>
+        <div class="ml-metric-grid">
+          <article class="ml-metric-card"><span>BEST MODEL BY MAE</span><b id="ts-best-model">--</b><small>Lowest test-set error</small></article>
+          <article class="ml-metric-card"><span>BEST MAE</span><b id="ts-best-mae">--</b><small>Mean absolute error · °C</small></article>
+          <article class="ml-metric-card"><span>TEST SAMPLES</span><b id="ts-test-count">--</b><small>Chronological holdout</small></article>
+          <article class="ml-metric-card"><span>TRAINING OBSERVATIONS</span><b id="ts-training-count">--</b><small>Before test period</small></article>
+        </div>
+        <div class="ml-chart-grid">
+          <article class="ml-chart-card"><div class="eyebrow">ERROR METRICS</div><h4>MAE by forecasting model</h4><div class="ml-chart-wrap"><canvas id="ts-model-mae-chart" aria-label="Mean absolute error comparison for time-series forecasting models"></canvas></div></article>
+          <article class="ml-chart-card"><div class="eyebrow">WALK-FORWARD TEST</div><h4>Actual vs predicted temperature</h4><div class="ml-chart-wrap"><canvas id="ts-actual-predicted-chart" aria-label="Actual temperature and three model predictions across test observations"></canvas></div></article>
+        </div>
+        <div class="ml-training-summary" id="ts-model-metrics-table" aria-live="polite">Model metrics will appear here.</div>
+        <section class="ts-forecast-output" aria-live="polite" aria-labelledby="ts-forecast-output-title">
+          <div class="section-heading"><div><div class="eyebrow">EXPERIMENTAL TEMPERATURE OUTLOOK</div><h4 id="ts-forecast-output-title">Next saved-observation steps</h4></div><span class="statistics-count" id="ts-forecast-city">Waiting for city</span></div>
+          <p class="eda-caption" id="ts-forecast-summary">Future temperature estimates will appear after the selected city's saved observations are evaluated.</p>
+          <div class="ts-forecast-grid" id="ts-forecast-grid"><div class="ts-forecast-empty">No forecast loaded yet.</div></div>
+          <p class="ts-forecast-quality" id="ts-forecast-quality"></p>
+        </section>
+        <section class="ts-reliability-card" aria-live="polite" aria-labelledby="ts-reliability-title">
+          <div class="ts-reliability-heading"><div><div class="eyebrow">MODEL TRUST CHECK</div><h4 id="ts-reliability-title">Forecast reliability & insights</h4></div><span id="ts-reliability-level" class="ts-reliability-badge">Waiting for data</span></div>
+          <p id="ts-reliability-explanation">Reliability will be assessed after the selected city's saved observations are evaluated.</p>
+          <div class="ts-reliability-columns"><div><b>Data & model warnings</b><ul id="ts-reliability-warnings"><li>Waiting for evaluation.</li></ul></div><div><b>Recommended next steps</b><ul id="ts-reliability-recommendations"><li>Waiting for evaluation.</li></ul></div></div>
+          <small class="ts-reliability-footnote">This is an evidence-based quality indicator, not a probability of being correct or a statistical confidence interval.</small>
+        </section>
+        <p class="ml-disclaimer">These models predict the next saved-observation temperature, not a fixed hourly or daily horizon. Observation intervals can vary substantially. Negative R² means a model performed worse than predicting the test-set mean. This experimental comparison is not an official meteorological forecast.</p>
+      </div>
+      <div class="analytics-bottom-grid">
+        <article class="panel history-panel"><div class="section-heading"><div><div class="eyebrow">RECENT ACTIVITY</div><h3>Search history</h3></div><button class="text-button" id="refresh-history" type="button">Refresh</button></div><div id="history-list" class="history-list"><div class="loading-line">Loading search history…</div></div></article>
+        <article class="panel compare-panel"><div class="section-heading"><div><div class="eyebrow">CITY COMPARISON</div><h3>Compare another city</h3></div></div>
+          <form id="compare-form" class="compare-form"><input id="compare-city" type="text" placeholder="Enter another city (e.g. Hyderabad)" aria-label="City to compare"><button type="submit">Compare</button></form>
+          <div id="compare-result" class="compare-result"><p class="muted">Load weather for a city, then enter another city to compare current conditions.</p></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="lower-grid">
+      <article id="map-section" class="panel map-panel">
+        <div class="section-heading"><div><div class="eyebrow">EXPLORE YOUR AREA</div><h3>Weather map</h3></div><span class="map-hint">Select any point</span></div>
+        <form id="map-city-search-form" class="map-city-search" role="search" aria-label="Search a city on the weather map">
+          <input id="map-city-search-input" type="search" placeholder="Search a city on the map (e.g. Delhi)" aria-label="City to find on map" autocomplete="off">
+          <button id="map-city-search-button" type="submit">Find on map <span>→</span></button>
+          <span id="map-city-search-status" role="status" aria-live="polite">Search for a city to move the map.</span>
+        </form>
+        <div class="map-tools">
+          <button id="temperature-layer-toggle" class="map-layer-toggle" type="button" aria-pressed="false">🌡 Temperature layer: Off</button>
+          <button id="rainfall-layer-toggle" class="map-layer-toggle rainfall-toggle" type="button" aria-pressed="false">🌧 Rainfall layer: Off</button>
+          <button id="wind-layer-toggle" class="map-layer-toggle wind-toggle" type="button" aria-pressed="false">💨 Wind-speed layer: Off</button>
+          <button id="cloud-layer-toggle" class="map-layer-toggle cloud-toggle" type="button" aria-pressed="false">☁ Cloud-coverage layer: Off</button>
+          <button id="weather-alert-toggle" class="map-layer-toggle weather-alert-toggle" type="button" aria-pressed="false">🚨 Weather alerts: Off</button>
+          <button id="weather-animation-toggle" class="map-layer-toggle weather-animation-toggle" type="button" aria-pressed="false">✨ Animate overlays: Off</button>
+          <button id="map-locate-button" class="map-layer-toggle map-locate-button" type="button" title="Center the map on your current location">◎ My location</button>
+          <span id="map-location-status" class="map-layer-status" role="status" aria-live="polite">Location not set</span>
+          <span id="temperature-layer-status" class="map-layer-status" role="status" aria-live="polite">Base map</span>
+          <span id="rainfall-layer-status" class="map-layer-status" role="status" aria-live="polite">Rainfall off</span>
+          <span id="wind-layer-status" class="map-layer-status" role="status" aria-live="polite">Wind off</span>
+          <span id="cloud-layer-status" class="map-layer-status" role="status" aria-live="polite">Clouds off</span>
+          <span id="weather-alert-status" class="map-layer-status" role="status" aria-live="polite">Weather alerts off</span>
+        </div>
+        <div id="weather-map" aria-label="Interactive map"></div>
+        <div id="temperature-legend" class="temperature-legend" hidden>
+          <div class="temperature-legend-title">Air temperature · °C</div>
+          <div class="temperature-gradient"></div>
+          <div class="temperature-legend-labels"><span>≤ 0°</span><span>10°</span><span>20°</span><span>30°</span><span>≥ 40°</span></div>
+        </div>
+        <div id="rainfall-legend" class="temperature-legend rainfall-legend" hidden>
+          <div class="temperature-legend-title">Current precipitation · mm</div>
+          <div class="rainfall-gradient"></div>
+          <div class="temperature-legend-labels"><span>0</span><span>1</span><span>2</span><span>5</span><span>10+</span></div>
+        </div>
+        <div id="wind-legend" class="temperature-legend wind-legend" hidden>
+          <div class="temperature-legend-title">Wind speed at 10 m · km/h</div>
+          <div class="wind-gradient"></div>
+          <div class="temperature-legend-labels"><span>0</span><span>15</span><span>30</span><span>45</span><span>60+</span></div>
+        </div>
+        <div id="cloud-legend" class="temperature-legend cloud-legend" hidden>
+          <div class="temperature-legend-title">Total cloud cover · %</div>
+          <div class="cloud-gradient"></div>
+          <div class="temperature-legend-labels"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+        </div>
+        <p class="map-caption">Select a point to retrieve weather for its coordinates. Temperature, rainfall, wind and cloud overlays show sampled current conditions from Open-Meteo. Use “Animate overlays” for a gentle visual pulse. “Weather alerts” screens sampled current conditions using app thresholds; these are not official warnings. Map tiles © OpenStreetMap contributors.</p>
+      </article>
+      <article id="assistant" class="panel assistant-panel">
+        <div class="section-heading"><div><div class="eyebrow">ASK MAUSAMVANI</div><h3>Weather assistant</h3></div><span class="ai-badge">✧ ASSISTANT</span></div>
+        <div class="chat-messages" id="chat-messages" aria-live="polite"><div class="bot-message">Namaste! I'm Mausamvani. Ask me about temperature, rain chance or wind for your selected city.</div></div>
+        <div class="suggestions"><button type="button" data-question="Will it rain in the next 12 hours?">Rain outlook</button><button type="button" data-question="Is it good for outdoor activities?">Outdoor plans</button><button type="button" data-question="Show me the 7-day forecast">7-day outlook</button><button type="button" data-question="How strong is the wind?">Wind</button></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" placeholder="Ask about your weather..." autocomplete="off" aria-label="Ask Mausamvani">
+          <button type="button" id="voice-input-button" class="voice-button" aria-label="Speak your question" title="Speak your question">🎤</button>
+          <button type="submit" aria-label="Send message">↑</button>
+        </form>
+        <div class="voice-controls">
+          <span id="voice-status" role="status" aria-live="polite">Voice input ready when supported by your browser.</span>
+          <button type="button" id="voice-output-button" class="voice-output-button" aria-pressed="false" aria-label="Enable spoken answers" title="Enable spoken answers">
+            <span class="voice-output-icon" aria-hidden="true">🔊</span>
+            <span class="voice-output-copy"><strong>Read answers</strong><small>Automatic voice playback</small></span>
+            <span class="voice-output-state">OFF</span>
+            <span class="voice-output-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          </button>
+        </div>
+        <p class="source-note">Ask about rain, temperature, wind, humidity, outdoor plans or the 7-day outlook. Answers are generated from the weather data currently displayed; they are not official warnings.</p>
+      </article>
+    </section>
+    <footer><span class="footer-brand">MAUSAMVANI</span><span>·</span> Your Intelligent Weather Companion <span class="footer-right">Weather: Open-Meteo · Maps: OpenStreetMap</span></footer>
+  </main>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
