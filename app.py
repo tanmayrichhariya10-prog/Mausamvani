@@ -383,7 +383,7 @@ def export_weather_analytics_csv():
 
         filename_city = re.sub(r"[^A-Za-z0-9_-]+", "_", city).strip("_") if city else "all_cities"
         response = Response(
-            "\\ufeff" + output.getvalue(),
+            "\ufeff" + output.getvalue(),
             mimetype="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="mausamvani_weather_{filename_city}.csv"'}
         )
