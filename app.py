@@ -179,13 +179,34 @@ def alert_history():
         return jsonify({"error": "Limit must be a number."}), 400
 
 
+# Wrong admin passwords per visitor: {ip: (count, time of latest)}. Held in memory,
+# which is enough for the single Gunicorn worker; a restart clears it.
+_MAX_PASSWORD_FAILURES = 5
+_PASSWORD_BLOCK_SECONDS = 15 * 60
+_password_failures = {}
+_password_failures_lock = Lock()
+
+
 @app.delete("/api/alert-history")
 def delete_alert_history():
     # The site is public, so clearing needs a password. Unset means nobody can clear.
     expected = os.environ.get("ADMIN_PASSWORD", "")
     supplied = unquote(request.headers.get("X-Admin-Password", ""))
-    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
-        return jsonify({"error": "Wrong or missing admin password."}), 403
+    # Railway's proxy puts the visitor's address in X-Real-IP.
+    visitor = request.headers.get("X-Real-IP") or request.remote_addr
+    with _password_failures_lock:
+        now = time.monotonic()
+        for ip, (_, latest) in list(_password_failures.items()):
+            if now - latest >= _PASSWORD_BLOCK_SECONDS:
+                del _password_failures[ip]
+        failures = _password_failures.get(visitor, (0, now))[0]
+        if failures >= _MAX_PASSWORD_FAILURES:
+            return jsonify({"error": "Too many wrong passwords. Try again in 15 minutes."}), 429
+        if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+            if supplied:
+                _password_failures[visitor] = (failures + 1, now)
+            return jsonify({"error": "Wrong or missing admin password."}), 403
+        _password_failures.pop(visitor, None)
     city = (request.args.get("city") or "").strip() or None
     deleted = clear_alert_history(city=city)
     return jsonify({"deleted": deleted, "city": city})
