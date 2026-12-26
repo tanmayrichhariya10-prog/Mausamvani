@@ -2,10 +2,12 @@ from flask import Flask, render_template, request, jsonify, send_file, Response
 from copy import deepcopy
 from threading import Lock
 import csv
+import hmac
 import io
 import re
 import time
 import os
+from urllib.parse import unquote
 from services.weather_service import WeatherService, WeatherServiceError
 from services.multi_city_collector import MultiCityWeatherCollector
 from services.chat_service import answer_weather_question
@@ -179,6 +181,11 @@ def alert_history():
 
 @app.delete("/api/alert-history")
 def delete_alert_history():
+    # The site is public, so clearing needs a password. Unset means nobody can clear.
+    expected = os.environ.get("ADMIN_PASSWORD", "")
+    supplied = unquote(request.headers.get("X-Admin-Password", ""))
+    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        return jsonify({"error": "Wrong or missing admin password."}), 403
     city = (request.args.get("city") or "").strip() or None
     deleted = clear_alert_history(city=city)
     return jsonify({"deleted": deleted, "city": city})

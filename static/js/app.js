@@ -606,7 +606,7 @@ async function loadAlertHistory() {
       top.append(title, badge);
       const place = document.createElement("small"); place.textContent = `${item.location_name} · ${item.alert_type}`;
       const detail = document.createElement("p"); detail.textContent = item.detail || "No additional details.";
-      const time = document.createElement("small"); time.textContent = `Detected: ${item.detected_at}${item.starts_at ? ` · Expected: ${item.starts_at}` : ""}`;
+      const time = document.createElement("small"); time.textContent = `Detected: ${formatSavedTime(item.detected_at)}${item.starts_at ? ` · Expected: ${item.starts_at}` : ""}`;
       card.append(top, place, detail, time); list.appendChild(card);
     });
   } catch (error) {
@@ -619,8 +619,10 @@ $("clear-alert-history")?.addEventListener("click", async () => {
   const city = activeWeather?.location?.name || "";
   const query = city ? `?city=${encodeURIComponent(city)}` : "";
   if (!window.confirm(city ? `Clear saved alert history for ${city}?` : "Clear all saved alert history?")) return;
+  const password = window.prompt("Enter the admin password to clear alert history:");
+  if (!password) return;
   try {
-    const response = await fetch(`/api/alert-history${query}`, {method: "DELETE"});
+    const response = await fetch(`/api/alert-history${query}`, {method: "DELETE", headers: {"X-Admin-Password": encodeURIComponent(password)}});
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Unable to clear alert history.");
     loadAlertHistory();
@@ -788,7 +790,9 @@ function getSelectedAnalyticsCities() {
 function getAnalyticsScope() { return $("analytics-scope-filter")?.value || "all"; }
 function formatSavedTime(value) {
   if (!value) return "Time unavailable";
-  const date = new Date(String(value).replace(" ", "T"));
+  // The database stores UTC as "YYYY-MM-DD HH:MM:SS"; mark it so the browser converts to local time.
+  const text = String(value);
+  const date = new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(text) ? `${text.replace(" ", "T")}Z` : text);
   return Number.isNaN(date.getTime()) ? String(value) :
     date.toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
 }
