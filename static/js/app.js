@@ -638,6 +638,11 @@ $("weather-alert-simulation-test")?.addEventListener("click", sendSimulatedWeath
 updateBrowserNotificationControl();
 
 // Phase 5, Step 5: download a fresh PDF report for the currently selected location.
+$("export-weather-csv")?.addEventListener("click", () => {
+  const city = activeWeather?.location?.name || "";
+  window.location.href = `/api/analytics/export.csv${city ? `?city=${encodeURIComponent(city)}` : ""}`;
+});
+
 $("download-weather-report")?.addEventListener("click", () => {
   if (!activeWeather?.location) {
     showNotice("Load a city or select a map location before generating the PDF report.");

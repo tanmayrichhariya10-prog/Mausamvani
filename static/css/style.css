@@ -553,7 +553,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 footer{color:#718da8;border-top:1px solid rgba(91,158,202,.15)}
 #weather-map{border:1px solid rgba(82,163,210,.25);box-shadow:0 12px 28px rgba(0,0,0,.22)}
 @media(max-width:900px){.analytics-title{flex-direction:column;align-items:stretch}.analytics-controls{width:100%;min-width:0;max-width:none}}
-@media(max-width:700px){.analytics-city-checkboxes{grid-template-columns:repeat(2,minmax(0,1fr));max-height:200px}.report-actions{align-items:flex-start}.report-actions #download-weather-report{width:100%}}
+@media(max-width:700px){.analytics-city-checkboxes{grid-template-columns:repeat(2,minmax(0,1fr));max-height:200px}.report-actions{align-items:flex-start}.report-actions #download-weather-report{width:100%}.report-actions #export-weather-csv{width:100%}}
+#export-weather-csv{min-height:44px;padding:12px 19px;border-radius:13px;font-size:11px}
 @media(max-width:520px){.analytics-city-checkboxes{grid-template-columns:1fr}.analytics-controls{padding:13px}.panel{border-radius:16px}}
 @media(prefers-reduced-motion:reduce){.analytics-city-option,.search-box button,.location-btn,.primary-button,.secondary-button{transition:none}}
 
