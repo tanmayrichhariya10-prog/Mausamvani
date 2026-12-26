@@ -10,6 +10,17 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 logger = logging.getLogger(__name__)
 
+# Process-wide provider protection. Keeping this outside WeatherService means
+# every WeatherService instance in this Gunicorn worker observes the same
+# cooldown, rather than resetting it when another instance is constructed.
+_PROVIDER_COOLDOWNS = {}
+_PROVIDER_STATE_LOCK = Lock()
+_PROVIDER_REQUEST_LOCKS = {
+    FORECAST_URL: Lock(),
+    AIR_QUALITY_URL: Lock(),
+    GEOCODING_URL: Lock(),
+}
+
 class WeatherServiceError(Exception):
     def __init__(self, message, status_code=502):
         super().__init__(message)
@@ -29,7 +40,6 @@ class WeatherService:
         self._response_cache = {}
         self._response_cache_lock = Lock()
         self._request_locks = {}
-        self._provider_cooldowns = {}
         self._response_cache_ttls = {
             GEOCODING_URL: 3600,   # City coordinates change infrequently.
             FORECAST_URL: 300,     # Five-minute reuse reduces provider calls during dashboard use.
@@ -49,8 +59,13 @@ class WeatherService:
         with self._response_cache_lock:
             request_lock = self._request_locks.setdefault(cache_key, Lock())
 
+        # Serialize requests per provider endpoint. This ensures that once one
+        # request receives HTTP 429, other query variants wait and then observe
+        # the shared cooldown instead of already hitting the provider in parallel.
+        endpoint_lock = _PROVIDER_REQUEST_LOCKS.setdefault(url, Lock())
         with request_lock:
-            return self._get_locked(url, params, cache_key)
+            with endpoint_lock:
+                return self._get_locked(url, params, cache_key)
 
     def _get_locked(self, url, params, cache_key):
         ttl = self._response_cache_ttls.get(url, 0)
@@ -69,25 +84,31 @@ class WeatherService:
                     else:
                         self._response_cache.pop(cache_key, None)
 
-                cooldown_until = self._provider_cooldowns.get(url, 0)
-                if now < cooldown_until:
-                    if stale_payload is not None:
-                        logger.warning(
-                            "Open-Meteo cooldown active; serving stale response: endpoint=%s cooldown_remaining=%.0fs",
-                            url, cooldown_until - now
-                        )
-                        return stale_payload
-                    raise WeatherServiceError(
-                        "The weather provider is rate-limiting requests. Please retry in a few minutes."
+            with _PROVIDER_STATE_LOCK:
+                cooldown_until = _PROVIDER_COOLDOWNS.get(url, 0)
+            if now < cooldown_until:
+                if stale_payload is not None:
+                    logger.warning(
+                        "Open-Meteo cooldown active; serving stale response: endpoint=%s cooldown_remaining=%.0fs",
+                        url, cooldown_until - now
                     )
+                    return stale_payload
+                logger.warning(
+                    "Provider request suppressed by active cooldown: endpoint=%s cooldown_remaining=%.0fs",
+                    url, cooldown_until - now
+                )
+                raise WeatherServiceError(
+                    "The weather provider is rate-limiting requests. Please retry in a few minutes."
+                )
 
         try:
             response = self.session.get(url, params=params, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             payload = response.json()
             if ttl > 0:
+                with _PROVIDER_STATE_LOCK:
+                    _PROVIDER_COOLDOWNS.pop(url, None)
                 with self._response_cache_lock:
-                    self._provider_cooldowns.pop(url, None)
                     expired = [
                         key for key, (created, _) in self._response_cache.items()
                         if now - created >= max(
@@ -131,8 +152,29 @@ class WeatherService:
                     cooldown_seconds = max(30, min(300, int(float(retry_after))))
                 except (TypeError, ValueError):
                     cooldown_seconds = 90
-                with self._response_cache_lock:
-                    self._provider_cooldowns[url] = time.monotonic() + cooldown_seconds
+                with _PROVIDER_STATE_LOCK:
+                    _PROVIDER_COOLDOWNS[url] = time.monotonic() + cooldown_seconds
+
+                # A 429 means the provider has refused fresh forecast requests.
+                # Drop this service instance's forecast caches so the dashboard
+                # does not mistake cached data for a newly refreshed forecast.
+                # Keep geocoding and air-quality caches untouched.
+                if url == FORECAST_URL:
+                    with self._response_cache_lock:
+                        forecast_keys = [
+                            key for key in self._response_cache
+                            if key[0] == FORECAST_URL
+                        ]
+                        for key in forecast_keys:
+                            self._response_cache.pop(key, None)
+                    with self._forecast_cache_lock:
+                        self._forecast_cache.clear()
+                    stale_payload = None
+                    logger.warning(
+                        "Forecast caches cleared after provider rate limit: response_entries=%s",
+                        len(forecast_keys)
+                    )
+
                 logger.warning(
                     "Provider rate-limit cooldown activated: endpoint=%s seconds=%s",
                     url, cooldown_seconds
@@ -455,4 +497,3 @@ class WeatherService:
                 self._forecast_cache.clear()
             self._forecast_cache[cache_key] = (time.monotonic(), deepcopy(result))
         return result
-
