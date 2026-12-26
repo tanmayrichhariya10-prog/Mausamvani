@@ -455,3 +455,4 @@ class WeatherService:
                 self._forecast_cache.clear()
             self._forecast_cache[cache_key] = (time.monotonic(), deepcopy(result))
         return result
+
