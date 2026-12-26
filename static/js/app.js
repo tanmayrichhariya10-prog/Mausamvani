@@ -855,7 +855,7 @@ function renderAnalytics(data) {
   const chartCityNames = selectedCities.length
     ? [...selectedCities]
     : getAnalyticsScope() === "automatic"
-      ? [...automaticCityNames, ...[...grouped.keys()].filter(city => !automaticCityNames.some(name => name.toLowerCase() === city.toLowerCase()))]
+      ? automaticCityNames.filter(city => grouped.has(city))
       : [...grouped.keys()];
   const allCities = selectedCities.length !== 1;
   const displayCity = selectedCities.length === 1 ? selectedCities[0] : selectedCities.length ? `${selectedCities.length} selected cities` : "All saved cities";
@@ -949,6 +949,9 @@ function renderAnalytics(data) {
     } else {
       precipitationChart.data.labels = labels;
       precipitationChart.data.datasets = precipitationDatasets;
+      // Chart.js retains per-dataset hidden state when datasets are replaced.
+      // Reset visibility so refreshed precipitation series are not all struck through.
+      precipitationDatasets.forEach((_, index) => precipitationChart.setDatasetVisibility(index, true));
       precipitationChart.options.plugins.legend.display = precipitationDatasets.length > 0;
       precipitationChart.options.plugins.legend.labels = {usePointStyle:true, pointStyle:"circle", boxWidth:9, boxHeight:9, padding:16, color:"#c9dced", font:{size:11, weight:"600"}};
       precipitationChart.update("none");
