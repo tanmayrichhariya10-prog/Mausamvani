@@ -7,6 +7,9 @@ import io
 import re
 import time
 import os
+import sqlite3
+import tempfile
+from datetime import datetime, timezone
 from urllib.parse import unquote
 from services.weather_service import WeatherService, WeatherServiceError
 from services.multi_city_collector import MultiCityWeatherCollector
@@ -17,6 +20,7 @@ from services.data_analysis_service import enrich_analytics_with_pandas, build_e
 from services.ml_prediction_service import build_temperature_prediction
 from services.time_series_service import build_time_series_forecast, build_forecast_model_comparison
 from services.powerbi_data_service import prepare_powerbi_weather_data, build_city_weather_comparison
+from config import DATABASE_PATH
 from database.db import (
     init_db,
     save_search,
@@ -210,6 +214,66 @@ def delete_alert_history():
     city = (request.args.get("city") or "").strip() or None
     deleted = clear_alert_history(city=city)
     return jsonify({"deleted": deleted, "city": city})
+
+
+@app.post("/api/admin/database-backup")
+def download_database_backup():
+    """Create a consistent SQLite snapshot and return it to an authenticated admin."""
+    expected = os.environ.get("ADMIN_PASSWORD", "")
+    supplied = request.headers.get("X-Admin-Password", "")
+    visitor = request.headers.get("X-Real-IP") or request.remote_addr or "unknown"
+
+    if not expected:
+        return jsonify({"error": "Database backup is unavailable because ADMIN_PASSWORD is not configured."}), 503
+
+    with _password_failures_lock:
+        now = time.monotonic()
+        for ip, (_, latest) in list(_password_failures.items()):
+            if now - latest >= _PASSWORD_BLOCK_SECONDS:
+                del _password_failures[ip]
+        failures = _password_failures.get(visitor, (0, now))[0]
+        if failures >= _MAX_PASSWORD_FAILURES:
+            return jsonify({"error": "Too many wrong passwords. Try again in 15 minutes."}), 429
+        if not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+            if supplied:
+                _password_failures[visitor] = (failures + 1, now)
+            return jsonify({"error": "Wrong or missing admin password."}), 403
+        _password_failures.pop(visitor, None)
+
+    temp_path = None
+    try:
+        fd, temp_path = tempfile.mkstemp(prefix="mausamvani-backup-", suffix=".db")
+        os.close(fd)
+
+        # SQLite's backup API produces a transactionally consistent copy even
+        # while the collector is writing to the live database.
+        with sqlite3.connect(str(DATABASE_PATH), timeout=30) as source:
+            with sqlite3.connect(temp_path, timeout=30) as destination:
+                source.backup(destination)
+                check = destination.execute("PRAGMA integrity_check").fetchone()
+                if not check or check[0] != "ok":
+                    raise sqlite3.DatabaseError("The generated database backup failed its integrity check.")
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_UTC")
+        response = send_file(
+            temp_path,
+            mimetype="application/vnd.sqlite3",
+            as_attachment=True,
+            download_name=f"mausamvani_backup_{stamp}.db",
+            conditional=False,
+        )
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.call_on_close(lambda: os.path.exists(temp_path) and os.remove(temp_path))
+        return response
+    except (OSError, sqlite3.Error) as exc:
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                app.logger.exception("Could not remove temporary database backup")
+        app.logger.exception("Database backup failed")
+        return jsonify({"error": "Database backup could not be created. Check the server logs."}), 500
 
 
 @app.get("/api/temperature-grid")
