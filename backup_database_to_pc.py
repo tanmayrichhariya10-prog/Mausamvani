@@ -8,6 +8,8 @@ The admin password is requested interactively and is never saved by this script.
 from __future__ import annotations
 
 import getpass
+import ctypes
+from ctypes import wintypes
 import json
 import os
 import sqlite3
@@ -21,6 +23,60 @@ DEFAULT_BASE_URL = "https://mausamvani-production-97304652.up.railway.app"
 BACKUP_DIR = Path(__file__).resolve().parent / "Database_Backups"
 KEEP_BACKUPS = 30
 TIMEOUT_SECONDS = 180
+
+
+CREDENTIAL_TARGET = "Mausamvani/RailwayAdminPassword"
+
+class _CREDENTIALW(ctypes.Structure):
+    _fields_ = [
+        ("Flags", wintypes.DWORD), ("Type", wintypes.DWORD),
+        ("TargetName", wintypes.LPWSTR), ("Comment", wintypes.LPWSTR),
+        ("LastWritten", wintypes.FILETIME), ("CredentialBlobSize", wintypes.DWORD),
+        ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+        ("Persist", wintypes.DWORD), ("AttributeCount", wintypes.DWORD),
+        ("Attributes", ctypes.c_void_p), ("TargetAlias", wintypes.LPWSTR),
+        ("UserName", wintypes.LPWSTR),
+    ]
+
+def credential_manager_password() -> str:
+    if os.name != "nt":
+        return ""
+    api = ctypes.WinDLL("Advapi32.dll", use_last_error=True)
+    read = api.CredReadW
+    read.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                     ctypes.POINTER(ctypes.POINTER(_CREDENTIALW))]
+    read.restype = wintypes.BOOL
+    ptr = ctypes.POINTER(_CREDENTIALW)()
+    if not read(CREDENTIAL_TARGET, 1, 0, ctypes.byref(ptr)):
+        return ""
+    try:
+        c = ptr.contents
+        return ctypes.string_at(c.CredentialBlob, c.CredentialBlobSize).decode("utf-16-le")
+    finally:
+        api.CredFree(ptr)
+
+def save_password_to_credential_manager(password: str) -> bool:
+    if os.name != "nt":
+        return False
+    blob = password.encode("utf-16-le")
+    buf = (ctypes.c_ubyte * len(blob)).from_buffer_copy(blob)
+    c = _CREDENTIALW()
+    c.Flags = 0
+    c.Type = 1
+    c.TargetName = CREDENTIAL_TARGET
+    c.Comment = "Mausamvani scheduled database backup"
+    c.CredentialBlobSize = len(blob)
+    c.CredentialBlob = ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte))
+    c.Persist = 2
+    c.AttributeCount = 0
+    c.Attributes = None
+    c.TargetAlias = None
+    c.UserName = "Mausamvani"
+    api = ctypes.WinDLL("Advapi32.dll", use_last_error=True)
+    write = api.CredWriteW
+    write.argtypes = [ctypes.POINTER(_CREDENTIALW), wintypes.DWORD]
+    write.restype = wintypes.BOOL
+    return bool(write(ctypes.byref(c), 0))
 
 
 def safe_base_url(value: str) -> str:
@@ -68,10 +124,19 @@ def main() -> int:
         print(f"Error: {exc}")
         return 2
 
-    password = getpass.getpass("Mausamvani admin password (input hidden): ")
-    if not password:
-        print("No password entered. Nothing was downloaded.")
-        return 2
+    password = credential_manager_password()
+    if password:
+        print("Using the saved password from Windows Credential Manager.")
+    else:
+        password = getpass.getpass("Mausamvani admin password (input hidden): ")
+        if not password:
+            print("No password entered. Nothing was downloaded.")
+            return 2
+        if os.name == "nt":
+            if save_password_to_credential_manager(password):
+                print("Password saved securely in your Windows Credential Manager.")
+            else:
+                print("Warning: could not save the password in Credential Manager.")
 
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S")
