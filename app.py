@@ -123,7 +123,8 @@ def weather():
     except ValueError:
         return jsonify({"error": "Coordinates must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/weather-report")
@@ -145,7 +146,8 @@ def weather_report():
     except ValueError:
         return jsonify({"error": "Coordinates must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/alerts")
@@ -169,7 +171,8 @@ def weather_alerts():
     except ValueError:
         return jsonify({"error": "Coordinates must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/alert-history")
@@ -296,7 +299,8 @@ def temperature_grid():
     except ValueError:
         return jsonify({"error": "Map bounds must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/rainfall-grid")
@@ -317,7 +321,8 @@ def rainfall_grid():
     except ValueError:
         return jsonify({"error": "Map bounds must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/wind-grid")
@@ -338,7 +343,8 @@ def wind_grid():
     except ValueError:
         return jsonify({"error": "Map bounds must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/cloud-grid")
@@ -359,7 +365,8 @@ def cloud_grid():
     except ValueError:
         return jsonify({"error": "Map bounds must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/alerts-grid")
@@ -399,7 +406,8 @@ def alerts_grid():
     except ValueError:
         return jsonify({"error": "Map bounds must be valid numbers."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 
@@ -415,7 +423,8 @@ def air_quality():
     except ValueError:
         return jsonify({"error": "Valid latitude and longitude are required."}), 400
     except WeatherServiceError as exc:
-        return jsonify({"error": str(exc)}), exc.status_code
+        app.logger.warning("Weather provider request failed (status %s)", exc.status_code)
+        return jsonify({"error": "Weather data is temporarily unavailable. Please try again shortly."}), exc.status_code
 
 
 @app.get("/api/history")
@@ -684,4 +693,4 @@ if __name__ == "__main__":
     # only in the serving child process to avoid duplicate API calls.
     if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
         weather_collector.start()
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    app.run(host="127.0.0.1", port=5000, debug=False)
