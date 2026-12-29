@@ -1,39 +1,32 @@
 # Python
 __pycache__/
 *.py[cod]
-.venv/
-venv/
-env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
 
 # Environment and secrets
 .env
 .env.*
 !.env.example
-.envrc
 credentials.json
 secrets.json
 
-# Databases and SQLite sidecar files
+# Databases
 *.db
-*.db-*
 *.sqlite
-*.sqlite-*
 *.sqlite3
-*.sqlite3-*
-*.db-journal
 
-# Backups, temporary downloads and restoration tests
+# Backups
 Database_Backups/
 backups/
 Restoration_Test/
 *.bak
-*.backup
-*.part
 
-# Logs and local OS files
+# Logs
 *.log
-.DS_Store
-Thumbs.db
