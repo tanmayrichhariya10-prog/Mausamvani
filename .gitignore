@@ -1,7 +1,27 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-.env
-database/*.db
 .pytest_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+credentials.json
+secrets.json
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Backups and restoration tests
+Database_Backups/
+backups/
+Restoration_Test/
+*.bak
+
+# Logs
+*.log
