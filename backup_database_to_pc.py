@@ -14,6 +14,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from datetime import datetime
 from pathlib import Path
 
@@ -127,8 +128,25 @@ def main() -> int:
             entered = input(f"Mausamvani URL [{DEFAULT_BASE_URL}]: ").strip()
             if entered:
                 base_url = entered.rstrip("/")
-        if not base_url.startswith("https://"):
-            raise RuntimeError("The Mausamvani URL must start with https://")
+        # The admin password is sent in a request header. Restrict the
+        # destination to the official production host so a mistyped or
+        # malicious URL cannot receive the saved credential.
+        parsed_url = urlsplit(base_url)
+        expected_host = urlsplit(DEFAULT_BASE_URL).hostname
+        if (
+            parsed_url.scheme != "https"
+            or parsed_url.hostname != expected_host
+            or parsed_url.port not in (None, 443)
+            or parsed_url.username is not None
+            or parsed_url.password is not None
+            or parsed_url.path not in ("", "/")
+            or parsed_url.query
+            or parsed_url.fragment
+        ):
+            raise RuntimeError(
+                "The backup URL must be the official Mausamvani Railway HTTPS address."
+            )
+        base_url = DEFAULT_BASE_URL
 
         password = get_password()
         BACKUP_DIR.mkdir(parents=True, exist_ok=True)
